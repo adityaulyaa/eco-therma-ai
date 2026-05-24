@@ -1,118 +1,223 @@
 import React, { useEffect, useState } from 'react';
+import mqtt from "mqtt";
 
-// Mengimpor ikon modern dari lucide-react
-import { 
-  Thermometer, 
-  UserCheck, 
+// ICONS
+import {
+  Thermometer,
+  UserCheck,
   UserX,
-  Power, 
-  Leaf, 
-  Zap, 
-  Building2 
+  Power,
+  Leaf,
+  Zap,
+  Building2,
+  BrainCircuit,
+  Gauge
 } from 'lucide-react';
 
 function App() {
 
-  // STATE REALTIME DATA DARI WOKWI
+  // =========================
+  // REALTIME DATA STATE
+  // =========================
+
   const [data, setData] = useState({
     temperature: 0,
     motion: 0,
-    ac: "OFF"
+    ac: "OFF",
+    coolingScore: 0,
+    mode: "Eco",
+    setPoint: 24
   });
 
-  // STATE TAMBAHAN
+  // =========================
+  // ADDITIONAL STATES
+  // =========================
+
   const [energyUsage, setEnergyUsage] = useState(0);
   const [efficiency, setEfficiency] = useState(0);
 
-  // FETCH DATA DARI API
+  // =========================
+  // MQTT CONNECTION
+  // =========================
+
   useEffect(() => {
 
-    const fetchData = async () => {
+    // CONNECT MQTT
+    const client = mqtt.connect(
+      "wss://broker.hivemq.com:8884/mqtt"
+    );
+
+    // SUCCESS CONNECT
+    client.on("connect", () => {
+
+      console.log("MQTT Connected");
+
+      // SUBSCRIBE TOPIC
+      client.subscribe("ecotherma/sensor");
+
+    });
+
+    // RECEIVE DATA
+    client.on("message", (topic, message) => {
 
       try {
 
-        const response = await fetch(
-          "https://ecotherma-ai.free.beeceptor.com/data"
+        const newData = JSON.parse(
+          message.toString()
         );
 
-        const result = await response.json();
+        console.log("MQTT Data:", newData);
 
-        // SIMPAN DATA REALTIME
-        setData(result);
+        // UPDATE STATE
+        setData(newData);
 
-        // LOGIKA TAMBAHAN
-        const randomUsage = Math.floor(Math.random() * 40) + 50;
-        setEnergyUsage(randomUsage);
+        // ENERGY USAGE SIMULATION
+        const usage =
+          Math.floor(Math.random() * 40) + 50;
 
-        const randomEfficiency = Math.floor(Math.random() * 20) + 15;
-        setEfficiency(randomEfficiency);
+        setEnergyUsage(usage);
 
-      } catch(error) {
-        console.log("Fetch Error:", error);
+        // AI EFFICIENCY CALCULATION
+        const score =
+          Number(newData.coolingScore || 0);
+
+        const calculatedEfficiency =
+          Math.min(
+            Math.max(
+              Math.floor(score / 2),
+              15
+            ),
+            45
+          );
+
+        setEfficiency(calculatedEfficiency);
+
+      } catch (error) {
+
+        console.log("MQTT Parse Error:", error);
+
       }
+
+    });
+
+    // CLEANUP
+    return () => {
+
+      client.end();
+
     };
-
-    // Fetch pertama
-    fetchData();
-
-    // Update realtime tiap 3 detik
-    const interval = setInterval(fetchData, 3000);
-
-    return () => clearInterval(interval);
 
   }, []);
 
-  // DATA TURUNAN
-  const temperature = data.temperature || 0;
+  // =========================
+  // DERIVED DATA
+  // =========================
 
-  const occupancy = data.motion === 1
-    ? "Occupied"
-    : "Empty";
+  const temperature =
+    data.temperature || 0;
 
-  const acStatus = data.ac || "OFF";
+  const occupancy =
+    data.motion === 1
+      ? "Occupied"
+      : "Empty";
+
+  const acStatus =
+    data.ac || "OFF";
+
+  const coolingScore =
+    Number(data.coolingScore || 0);
+
+  const aiMode =
+    data.mode || "Eco";
+
+  const setPoint =
+    data.setPoint || 24;
+
+  // =========================
+  // AI RECOMMENDATION
+  // =========================
+
+  let recommendation =
+    "AI menjaga efisiensi energi.";
+
+  if (aiMode === "Cooling") {
+
+    recommendation =
+      `Ruangan panas dan aktif. AI mengatur AC pada ${setPoint}°C untuk pendinginan maksimum.`;
+
+  }
+  else if (aiMode === "Normal") {
+
+    recommendation =
+      `Kondisi ruangan stabil. AI menetapkan suhu AC ${setPoint}°C untuk menjaga kenyamanan optimal.`;
+
+  }
+  else {
+
+    recommendation =
+      `AI mengaktifkan mode hemat energi dengan setpoint ${setPoint}°C untuk mengurangi konsumsi listrik.`;
+
+  }
+
+  // =========================
+  // UI
+  // =========================
 
   return (
+
     <div className="min-h-screen bg-slate-950 text-slate-100 antialiased selection:bg-fuchsia-500/30">
-      
-      {/* HEADER UTAMA */}
+
+      {/* HEADER */}
       <header className="border-b border-slate-900 bg-slate-950/80 backdrop-blur-md sticky top-0 z-10 px-6 py-5 md:px-12">
+
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
-          
+
           <div className="flex items-center gap-4">
 
             <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20 ring-1 ring-indigo-400/30">
+
               <Building2 size={24} />
+
             </div>
 
             <div>
+
               <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-white flex items-center gap-2">
+
                 EcoTherma{" "}
+
                 <span className="bg-gradient-to-r from-fuchsia-400 via-indigo-400 to-cyan-400 bg-clip-text text-transparent">
                   AI Dashboard
                 </span>
+
               </h1>
 
               <p className="text-xs md:text-sm font-medium text-slate-500 mt-0.5">
                 Smart Sustainable Building Monitoring System
               </p>
+
             </div>
 
           </div>
-          
+
           {/* STATUS */}
           <div className="self-start md:self-center flex items-center gap-2 rounded-full bg-emerald-500/10 px-4 py-1.5 text-xs font-semibold text-emerald-400 border border-emerald-500/20 shadow-inner">
+
             <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_rgba(52,211,153,1)]" />
-            REALTIME AI MONITORING ACTIVE
+
+            AI MQTT REALTIME ACTIVE
+
           </div>
 
         </div>
+
       </header>
 
-      {/* MAIN CONTENT */}
+      {/* MAIN */}
       <main className="max-w-7xl mx-auto p-6 md:p-12 space-y-8">
-        
-        {/* GRID CARD */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+
+        {/* CARD GRID */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
 
           {/* TEMPERATURE */}
           <div className="group relative overflow-hidden bg-slate-900/60 rounded-3xl border border-slate-900 p-6 shadow-2xl transition-all duration-300 hover:border-orange-500/30 hover:shadow-orange-500/5">
@@ -124,7 +229,9 @@ function App() {
               </span>
 
               <div className="p-2.5 rounded-2xl bg-orange-500/10 text-orange-400 ring-1 ring-orange-500/20">
+
                 <Thermometer size={20} />
+
               </div>
 
             </div>
@@ -142,8 +249,11 @@ function App() {
             </div>
 
             <p className="text-xs font-medium text-amber-500/80 mt-4 flex items-center gap-1.5">
+
               <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+
               Monitoring suhu real-time
+
             </p>
 
           </div>
@@ -157,15 +267,15 @@ function App() {
                 Room Status
               </span>
 
-              <div className={`p-2.5 rounded-2xl ${
-                occupancy === "Occupied"
+              <div className={`p-2.5 rounded-2xl ${occupancy === "Occupied"
                   ? "bg-indigo-500/10 text-indigo-400 ring-1 ring-indigo-500/20"
                   : "bg-slate-800 text-slate-500"
-              }`}>
+                }`}>
 
-                {occupancy === "Occupied"
-                  ? <UserCheck size={20} />
-                  : <UserX size={20} />
+                {
+                  occupancy === "Occupied"
+                    ? <UserCheck size={20} />
+                    : <UserX size={20} />
                 }
 
               </div>
@@ -195,11 +305,10 @@ function App() {
                 AC Status
               </span>
 
-              <div className={`p-2.5 rounded-2xl ${
-                acStatus === "ON"
+              <div className={`p-2.5 rounded-2xl ${acStatus === "ON"
                   ? "bg-cyan-500/10 text-cyan-400 ring-1 ring-cyan-500/20 animate-pulse"
                   : "bg-rose-500/10 text-rose-400"
-              }`}>
+                }`}>
 
                 <Power size={20} />
 
@@ -214,13 +323,91 @@ function App() {
               </h3>
 
               <span className="inline-flex items-center rounded-md bg-cyan-500/10 px-2 py-0.5 text-xs font-medium text-cyan-400 ring-1 ring-inset ring-cyan-400/20">
-                COOLING
+                {aiMode.toUpperCase()}
               </span>
 
             </div>
 
-            <p className="text-xs font-medium text-cyan-400/80 mt-4 flex items-center gap-1.5">
-              Sistem pendinginan otomatis aktif
+            <div className="mt-4 space-y-2">
+
+              <p className="text-xs font-medium text-cyan-400/80 flex items-center gap-1.5">
+                Sistem pendinginan otomatis aktif
+              </p>
+
+              <div className="inline-flex items-center gap-2 rounded-xl bg-slate-800 px-3 py-2 border border-cyan-500/20">
+
+                <span className="text-[10px] uppercase tracking-wider text-slate-400">
+                  AI SetPoint
+                </span>
+
+                <span className="text-lg font-black text-cyan-400">
+                  {setPoint}°C
+                </span>
+
+              </div>
+
+            </div>
+
+          </div>
+
+          {/* COOLING SCORE */}
+          <div className="group relative overflow-hidden bg-slate-900/60 rounded-3xl border border-fuchsia-500/20 p-6 shadow-2xl transition-all duration-300 hover:border-fuchsia-500/40">
+
+            <div className="flex items-center justify-between">
+
+              <span className="text-sm font-semibold text-fuchsia-300 tracking-wider uppercase">
+                Cooling Score
+              </span>
+
+              <div className="p-2.5 rounded-2xl bg-fuchsia-500/10 text-fuchsia-400">
+
+                <Gauge size={20} />
+
+              </div>
+
+            </div>
+
+            <div className="mt-4">
+
+              <h3 className="text-4xl font-black text-white">
+                {coolingScore.toFixed(1)}
+              </h3>
+
+            </div>
+
+            <p className="text-xs text-fuchsia-300/70 mt-4">
+              Adaptive AI scoring engine
+            </p>
+
+          </div>
+
+          {/* AI MODE */}
+          <div className="group relative overflow-hidden bg-slate-900/60 rounded-3xl border border-cyan-500/20 p-6 shadow-2xl transition-all duration-300 hover:border-cyan-500/40">
+
+            <div className="flex items-center justify-between">
+
+              <span className="text-sm font-semibold text-cyan-300 tracking-wider uppercase">
+                AI Mode
+              </span>
+
+              <div className="p-2.5 rounded-2xl bg-cyan-500/10 text-cyan-400">
+
+                <BrainCircuit size={20} />
+
+              </div>
+
+            </div>
+
+            <div className="mt-4">
+
+              <h3 className="text-3xl font-black text-white">
+                {aiMode}
+              </h3>
+
+            </div>
+
+            <p className="text-xs text-cyan-300/70 mt-4">
+              Dynamic environmental adaptation
             </p>
 
           </div>
@@ -229,9 +416,11 @@ function App() {
           <div className="group relative overflow-hidden bg-gradient-to-br from-fuchsia-900/40 via-indigo-950/40 to-slate-900 rounded-3xl border border-fuchsia-500/20 p-6 shadow-2xl shadow-fuchsia-950/20 transition-all duration-300 hover:border-fuchsia-500/40">
 
             <div className="absolute -bottom-6 -right-6 text-fuchsia-500/5 pointer-events-none transform -rotate-12 group-hover:scale-110 transition-transform duration-500">
+
               <Leaf size={140} />
+
             </div>
-            
+
             <div className="flex items-center justify-between">
 
               <span className="text-sm font-semibold text-fuchsia-300/70 tracking-wider uppercase">
@@ -239,7 +428,9 @@ function App() {
               </span>
 
               <div className="p-2.5 rounded-2xl bg-fuchsia-500/20 text-fuchsia-400 ring-1 ring-fuchsia-400/30">
+
                 <Leaf size={20} />
+
               </div>
 
             </div>
@@ -264,6 +455,33 @@ function App() {
 
         </div>
 
+        {/* AI RECOMMENDATION */}
+        <div className="bg-gradient-to-r from-indigo-950/40 to-slate-900/60 rounded-3xl border border-indigo-500/20 p-6 shadow-2xl">
+
+          <div className="flex items-start gap-4">
+
+            <div className="p-3 rounded-2xl bg-indigo-500/10 text-indigo-400">
+
+              <BrainCircuit size={28} />
+
+            </div>
+
+            <div>
+
+              <h2 className="text-xl font-bold text-white mb-2">
+                AI Recommendation
+              </h2>
+
+              <p className="text-slate-300 leading-relaxed">
+                {recommendation}
+              </p>
+
+            </div>
+
+          </div>
+
+        </div>
+
         {/* ENERGY MONITORING */}
         <div className="bg-slate-900/40 rounded-3xl border border-slate-900 p-6 md:p-8 shadow-2xl">
 
@@ -272,7 +490,9 @@ function App() {
             <div className="flex items-center gap-3">
 
               <div className="p-2.5 rounded-2xl bg-slate-800 text-slate-300 border border-slate-700/50">
+
                 <Zap size={22} />
+
               </div>
 
               <div>
@@ -288,7 +508,7 @@ function App() {
               </div>
 
             </div>
-            
+
             <span className="self-start sm:self-center px-3 py-1.5 rounded-xl bg-slate-800 text-sm font-mono font-bold text-slate-300 border border-slate-700/60 shadow-inner">
               LOAD: {energyUsage}%
             </span>
@@ -330,7 +550,9 @@ function App() {
         </div>
 
       </main>
+
     </div>
+
   );
 }
 
